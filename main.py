@@ -1,6 +1,16 @@
 from datetime import datetime
 import sys
 
+def normalize_name(name):
+    return name.strip().casefold()
+
+def find_task(tasks, name):
+    name_key = normalize_name(name)
+    return next(
+        (task for task in tasks if normalize_name(task["name"]) == name_key),
+        None,
+    )
+
 def main():
     # Initialize task list
     tasks = []
@@ -93,7 +103,7 @@ def add_task(tasks, weekdays):
 def add_subtask(tasks):
     while True:
         task_name = input("Name of task: ").strip().capitalize()
-        task = next((task for task in tasks if task["name"] == task_name), None)
+        task = find_task(tasks, task_name)
 
         if task is not None:
             break
@@ -105,7 +115,9 @@ def add_subtask(tasks):
     while True:
         subtask_name = input("Name of subtask: ").strip().capitalize()
 
-        if subtask_name not in subtasks:
+        if normalize_name(subtask_name) not in [
+            normalize_name(subtask) for subtask in subtasks
+        ]:
             subtasks.append(subtask_name)
             return
 
@@ -113,34 +125,37 @@ def add_subtask(tasks):
 
 # 3. Complete task
 def complete_task(tasks):
-    task_name = input("Name of task: ").strip().capitalize()
+    task_name = input("Name of task: ").strip()
+    task = find_task(tasks, task_name)
 
-    for task in tasks:
-        if task["name"] == task_name:
-            if task["completed"]:
-                print(f"\nTHAT TASK WAS ALREADY COMPLETED ON {task.get('completed_at', 'unknown')}")
-                return
+    if task is None:
+        print("\nTHAT TASK DOES NOT EXIST")
+        return
 
-            task["completed"] = True
-            task["completed_at"] = datetime.now().strftime("%m/%d/%y - %I:%M %p")
-            print(f"\n{task_name} marked as complete")
-            return
+    if task["completed"]:
+        print(f"\nTHAT TASK WAS ALREADY COMPLETED ON {task.get('completed_at', 'unknown')}")
+        return
 
-    print("\nTHAT TASK DOES NOT EXIST")
+    task["completed"] = True
+    task["completed_at"] = datetime.now().strftime("%m/%d/%y - %I:%M %p")
+    print(f"\n{task['name']} marked as complete")
 
 
 # 4. Remove task
 def remove_task(tasks):
-    task_name = input("Name of task: ").strip().capitalize()
-    
-    # Iterate through tasks and check for correct task name
-    for task in tasks:
-        if task["name"] == task_name:
-            tasks.remove(task)
-            print(f"\n{task_name} removed")
-            return
+    if not tasks:
+        print("\nNO TASKS TO REMOVE")
+        return
 
-    print("\nTHAT TASK DOES NOT EXIST")
+    task_name = input("Name of task: ").strip()
+
+    task = find_task(tasks, task_name)
+    if task is None:
+        print("\nTHAT TASK DOES NOT EXIST")
+        return
+
+    tasks.remove(task)
+    print(f"\n{task['name']} removed")
 
 
 # 5. View current tasks
@@ -184,16 +199,18 @@ def print_completed_tasks(tasks, weekdays):
         return
     
     # Print sorted completed tasks
-    k = 0
-    for i in sorted_completed_tasks:
-        k += 1
+    for number, task in enumerate(sorted_completed_tasks, start=1):
         print(
-            "TASK #" + str(k) + "\n",
-            i["name"] + "\n",
-            i["weekday"] + "\n",
-            "--------------------------------",
-            sep=""
+            f"TASK #{number}\n"
+            f"{task['weekday']}\n"
+            f"{task['name']}\n"
+            f"Completed: {task.get('completed_at', 'Unknown')}"
         )
+
+        for subtask in task.get("subtask", []):
+            print(f"  • {subtask}")
+
+        print("--------------------------------")
 
 if __name__ == "__main__":
     main()
