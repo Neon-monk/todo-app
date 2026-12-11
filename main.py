@@ -1,19 +1,49 @@
-from datetime import datetime
+import json
 import sys
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+from pathlib import Path
 
+@dataclass
+class Task:
+    name: str
+    weekday: str
+    completed: bool = False
+    completed_at: str | None = None
+    subtasks: list[str] = field(default_factory=list)
+
+TASKS_FILE = Path(__file__).with_name("tasks.json")
+
+def load_tasks():
+    try:
+        with TASKS_FILE.open(encoding="utf-8") as file:
+            task_data = json.load(file)
+            return [Task(**item) for item in task_data]
+    except FileNotFoundError:
+        return []
+
+def save_tasks(tasks):
+    with TASKS_FILE.open("w", encoding="utf-8") as file:
+        task_data = []
+        for task in tasks:
+            task_data.append(asdict(task))
+
+        json.dump(task_data, file, indent=2)
+
+# Removes spaces and converts to lowercase (case-insensitive comparison)
 def normalize_name(name):
     return name.strip().casefold()
 
 def find_task(tasks, name):
     name_key = normalize_name(name)
     return next(
-        (task for task in tasks if normalize_name(task["name"]) == name_key),
-        None,
-    )
+    (task for task in tasks if normalize_name(task.name) == name_key),
+    None,
+)
 
 def main():
     # Initialize task list
-    tasks = []
+    tasks = load_tasks()
     WEEKDAYS = (
         "Monday",
         "Tuesday",
@@ -36,17 +66,18 @@ def main():
             "4. Remove task",
             "5. View current tasks",
             "6. View completed tasks",
-            "7. Exit\n",
+            "7. Edit task (change weekday)",
+            "8. Exit\n",
             sep="\n"
         )
 
-        # Prompt again until user enters an action from 1 to 7
+        # Prompt again until user enters an action from 1 to 8
         while True:
             choice = input("What would you like to do?  Enter a number: ").strip()
-            if choice in {"1", "2", "3", "4", "5", "6", "7"}:
+            if choice in {"1", "2", "3", "4", "5", "6", "7", "8"}:
                 action = int(choice)
                 break
-            print("\nINVALID CHOICE. PLEASE ENTER A NUMBER BETWEEN 1 AND 7.\n")
+            print("\nINVALID CHOICE. PLEASE ENTER A NUMBER BETWEEN 1 AND 8.\n")
 
         print()
 
@@ -63,23 +94,23 @@ def main():
         elif action == 6:
             print_completed_tasks(tasks, WEEKDAYS)
         elif action == 7:
+            edit_task(tasks, WEEKDAYS)
+        elif action == 8:
             sys.exit()
 
+        if action in {1, 2, 3, 4, 7}:
+            save_tasks(tasks)
+
 # Option functions
-# 1. Add task
+# 1
 def add_task(tasks, weekdays):
     task_name = input("Name of task: ").strip().capitalize()
 
-    print(
-        "\n1. Monday",
-        "2. Tuesday",
-        "3. Wednesday",
-        "4. Thursday",
-        "5. Friday",
-        "6. Saturday",
-        "7. Sunday\n",
-        sep="\n"
-    )
+    print("\nChoose a weekday:")
+    for number, day in enumerate(weekdays, start=1):
+        print(f"{number}. {day}")
+        
+    print()
 
     # Prompt for weekday number or name and check if valid
     while True:
@@ -97,9 +128,9 @@ def add_task(tasks, weekdays):
         print("\nINVALID WEEKDAY. ENTER A NUMBER OR NAME, SUCH AS 1 OR Monday.\n")
 
     # Add to tasks
-    tasks.append({"name": task_name, "weekday": task_day, "completed": False})
+    tasks.append(Task(name=task_name, weekday=task_day))
 
-# 2. Add subtask
+# 2
 def add_subtask(tasks):
     while True:
         task_name = input("Name of task: ").strip().capitalize()
@@ -110,7 +141,7 @@ def add_subtask(tasks):
 
         print("\nTHAT TASK DOES NOT EXIST\n")
 
-    subtasks = task.setdefault("subtask", [])
+    subtasks = task.subtasks
 
     while True:
         subtask_name = input("Name of subtask: ").strip().capitalize()
@@ -123,7 +154,7 @@ def add_subtask(tasks):
 
         print("\nTHAT SUBTASK ALREADY EXISTS\n")
 
-# 3. Complete task
+# 3
 def complete_task(tasks):
     task_name = input("Name of task: ").strip()
     task = find_task(tasks, task_name)
@@ -132,16 +163,15 @@ def complete_task(tasks):
         print("\nTHAT TASK DOES NOT EXIST")
         return
 
-    if task["completed"]:
-        print(f"\nTHAT TASK WAS ALREADY COMPLETED ON {task.get('completed_at', 'unknown')}")
+    if task.completed:
+        print(f"\nTHAT TASK WAS ALREADY COMPLETED ON {task.completed_at or 'unknown'}")
         return
 
-    task["completed"] = True
-    task["completed_at"] = datetime.now().strftime("%m/%d/%y - %I:%M %p")
-    print(f"\n{task['name']} marked as complete")
+    task.completed = True
+    task.completed_at = datetime.now().strftime("%m/%d/%y - %I:%M %p")
+    print(f"\n{task.name} marked as complete")
 
-
-# 4. Remove task
+# 4
 def remove_task(tasks):
     if not tasks:
         print("\nNO TASKS TO REMOVE")
@@ -155,14 +185,45 @@ def remove_task(tasks):
         return
 
     tasks.remove(task)
-    print(f"\n{task['name']} removed")
+    print(f"\n{task.name} removed")
 
+# 5
+def edit_task(tasks, weekdays):
+    if not tasks:
+        print("\nNO TASKS TO EDIT")
+        return
 
-# 5. View current tasks
+    task_name = input("Name of task to edit: ").strip()
+    task = find_task(tasks, task_name)
+
+    if task is None:
+        print("\nTHAT TASK DOES NOT EXIST")
+        return
+
+    while True:
+        weekday_input = input("New weekday (number or name): ").strip()
+
+        if weekday_input.isdigit() and 1 <= int(weekday_input) <= len(weekdays):
+            task.weekday = weekdays[int(weekday_input) - 1]
+            break
+
+        new_weekday = next(
+            (day for day in weekdays if day.casefold() == weekday_input.casefold()),
+            None,
+        )
+        if new_weekday is not None:
+            task.weekday = new_weekday
+            break
+
+        print("\nINVALID WEEKDAY. ENTER A NUMBER OR NAME.\n")
+
+    print(f"\n{task.name} is now scheduled for {task.weekday}")
+
+# 6
 def print_current_tasks(tasks, weekdays):
     sorted_current_tasks = sorted(
-        (task for task in tasks if not task["completed"]),
-        key=lambda task: weekdays.index(task["weekday"]),
+        (task for task in tasks if not task.completed),
+        key=lambda task: weekdays.index(task.weekday),
     )
 
     if not sorted_current_tasks:
@@ -172,26 +233,25 @@ def print_current_tasks(tasks, weekdays):
     # Print sorted current tasks
     current_weekday = None
     for task in sorted_current_tasks:
-        if task["weekday"] != current_weekday:
+        if task.weekday != current_weekday:
             if current_weekday is not None:
                 print("--------------------------------")
 
-            current_weekday = task["weekday"]
+            current_weekday = task.weekday
             print(current_weekday)
 
-        print(f"• {task['name']}")
+        print(f"• {task.name}")
 
-        for subtask in task.get("subtask", []):
+        for subtask in task.subtasks:
             print(f"  • {subtask}")
 
     print("--------------------------------")
 
-
-# 6. View completed tasks
+# 7
 def print_completed_tasks(tasks, weekdays):
     sorted_completed_tasks = sorted(
-            (task for task in tasks if task["completed"]),
-            key=lambda task: weekdays.index(task["weekday"]),
+            (task for task in tasks if task.completed),
+            key=lambda task: weekdays.index(task.weekday),
     )
     
     if not sorted_completed_tasks:
@@ -202,12 +262,12 @@ def print_completed_tasks(tasks, weekdays):
     for number, task in enumerate(sorted_completed_tasks, start=1):
         print(
             f"TASK #{number}\n"
-            f"{task['weekday']}\n"
-            f"{task['name']}\n"
-            f"Completed: {task.get('completed_at', 'Unknown')}"
+            f"{task.weekday}\n"
+            f"{task.name}\n"
+            f"Completed: {task.completed_at or 'Unknown'}"
         )
 
-        for subtask in task.get("subtask", []):
+        for subtask in task.subtasks:
             print(f"  • {subtask}")
 
         print("--------------------------------")
