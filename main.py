@@ -104,7 +104,12 @@ def main():
 # Option functions
 # 1
 def add_task(tasks, weekdays):
-    task_name = input("Name of task: ").strip().capitalize()
+    while True:
+        task_name = input("Name of task: ").strip()
+        if task_name:
+            task_name = task_name.capitalize()
+            break
+        print("Task name cannot be blank. Please try again.")
 
     print("\nChoose a weekday:")
     for number, day in enumerate(weekdays, start=1):
